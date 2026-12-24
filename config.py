@@ -1,93 +1,150 @@
+
 """
 config.py
 =========
-SATU-SATUNYA file yang perlu Anda edit untuk menyesuaikan proyek.
+Konfigurasi Tourism Recommender.
 
-Yang perlu disesuaikan:
-  1. Path dataset (bagian PATH).
-  2. Nama kolom CSV Audiala Places (bagian KOLOM AUDIALA).
-  3. (Opsional) kata kunci pencarian per kelas gambar (CLASS_QUERIES).
+Dataset destinasi:
+    Audiala + Kaggle Indonesia Tourism
 
-Tips: jalankan `python -m src.preprocessing` untuk melihat struktur CSV
-Audiala Anda (nama kolom, tipe data, nilai kosong, contoh isi), lalu
-isi bagian KOLOM AUDIALA sesuai nama kolom yang tampil.
+Model klasifikasi:
+    MobileNetV2 - Intel Image Classification
+
+Metode rekomendasi:
+    TF-IDF + Cosine Similarity
 """
 
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
-# PATH
+# ROOT PROJECT
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
 
-# Dataset Intel Image Classification.
-# Struktur yang diharapkan:
-#   INTEL_TRAIN_DIR/<kelas>/*.jpg   dan   INTEL_TEST_DIR/<kelas>/*.jpg
-# Catatan: versi Kaggle asli bertingkat (seg_train/seg_train/<kelas>).
-# Jika begitu, arahkan path langsung ke folder yang berisi subfolder kelas.
-INTEL_TRAIN_DIR = BASE_DIR / "data" / "intel" / "train" / "seg_train"
-
-INTEL_TEST_DIR = BASE_DIR / "data" / "intel" / "test" / "seg_test" / "seg_test"
-# File CSV Audiala Places
-AUDIALA_CSV_PATH = BASE_DIR / "data" / "audiala" / "audiala_places.csv"
-
-# Pengaturan pembacaan CSV (ubah jika CSV Anda memakai pemisah/encoding lain)
-CSV_SEPARATOR = ","        # contoh lain: ";" atau "\t"
-CSV_ENCODING = "utf-8"     # contoh lain: "latin-1", "utf-8-sig"
-
-# Output model
-MODEL_DIR = BASE_DIR / "models"
-MODEL_PATH = MODEL_DIR / "mobilenetv2_intel.keras"
-CLASS_NAMES_PATH = MODEL_DIR / "class_names.json"
 
 # ---------------------------------------------------------------------------
-# KOLOM AUDIALA  (SESUAIKAN dengan header CSV Anda)
+# DATASET INTEL IMAGE CLASSIFICATION
 # ---------------------------------------------------------------------------
-# Nilai di bawah ini hanyalah PLACEHOLDER, bukan nama kolom asli Audiala.
-# Ganti dengan nama kolom yang benar-benar ada di CSV Anda.
-COL_NAME = "name_en"
-COL_COUNTRY = "country_en"
+INTEL_TRAIN_DIR = (
+    BASE_DIR / "data" / "intel" / "train" / "seg_train"
+)
+
+INTEL_TEST_DIR = (
+    BASE_DIR / "data" / "intel" / "test" / "seg_test" / "seg_test"
+)
+
+
+# ---------------------------------------------------------------------------
+# DATASET AUDIALA + KAGGLE
+# ---------------------------------------------------------------------------
+TOURISM_CSV_PATH = (
+    BASE_DIR / "data" / "combined_tourism.csv"
+)
+
+CSV_SEPARATOR = ","
+CSV_ENCODING = "utf-8-sig"
+
+
+# ---------------------------------------------------------------------------
+# PEMETAAN KOLOM DATASET
+# ---------------------------------------------------------------------------
+COL_ID = "place_id"
+COL_NAME = "name"
+COL_COUNTRY = "country"
 COL_CATEGORY = "category"
-COL_DESCRIPTION = None
+COL_CATEGORY_GROUP = "category_group"
+COL_DESCRIPTION = "description"
 
-# Kolom teks yang digabung untuk membangun representasi TF-IDF.
-# Boleh berisi lebih dari satu kolom; kolom yang tidak ada akan diabaikan
-# dengan peringatan. Contoh: [COL_NAME, COL_CATEGORY, COL_DESCRIPTION]
+COL_LATITUDE = "latitude"
+COL_LONGITUDE = "longitude"
+
 TEXT_COLUMNS_FOR_TFIDF = [
-    COL_NAME,
-    COL_CATEGORY,
-    COL_COUNTRY,
-    "city_en"
+    "text"
 ]
 
-# Filter negara opsional (mis. "Indonesia"). None = semua negara.
+# Tidak membatasi negara secara default.
 DEFAULT_COUNTRY_FILTER = None
 
+
 # ---------------------------------------------------------------------------
-# PEMETAAN KELAS GAMBAR -> KATA KUNCI PENCARIAN
+# PATH MODEL MOBILENETV2
 # ---------------------------------------------------------------------------
-# Hasil klasifikasi gambar diubah menjadi "query" teks, lalu dicocokkan ke
-# deskripsi destinasi memakai TF-IDF + cosine similarity.
-# Query bawaan memakai bahasa Inggris. Jika deskripsi Audiala berbahasa lain,
-# ganti kata kuncinya.
+MODEL_DIR = BASE_DIR / "models"
+
+MODEL_PATH = (
+    MODEL_DIR / "mobilenetv2_intel.keras"
+)
+
+CLASS_NAMES_PATH = (
+    MODEL_DIR / "class_names.json"
+)
+
+
+# ---------------------------------------------------------------------------
+# PEMETAAN KELAS GAMBAR KE QUERY REKOMENDASI
+# ---------------------------------------------------------------------------
 CLASS_QUERIES = {
-    "buildings": "historic buildings architecture landmark monument palace temple castle museum old town",
-    "forest": "forest jungle rainforest national park nature trail trekking wildlife waterfall",
-    "glacier": "glacier ice snow frozen polar arctic icefield mountain lake",
-    "mountain": "mountain volcano peak hiking trekking highlands summit scenic view crater",
-    "sea": "sea beach coast island ocean bay coral snorkeling diving harbour seaside",
-    "street": "street city urban market downtown square district shopping old town walk",
+    "buildings": (
+        "building architecture museum monument statue "
+        "palace castle bridge tower church temple mosque "
+        "cathedral historical cultural landmark"
+    ),
+
+    "forest": (
+        "forest jungle rainforest park garden "
+        "botanical garden nature reserve waterfall "
+        "zoo natural landscape"
+    ),
+
+    "glacier": (
+        "glacier icefield ice cap frozen landscape "
+        "snowfield polar glacier"
+    ),
+
+    "mountain": (
+        "mountain volcano peak highland summit "
+        "crater mountain landscape waterfall lake "
+        "nature park"
+    ),
+
+    "sea": (
+        "sea beach coast island ocean bay "
+        "coastal landscape lighthouse seaside "
+        "marine tourism"
+    ),
+
+    "street": (
+        "street city urban locality neighbourhood "
+        "town village square market shopping district "
+        "city centre"
+    ),
 }
 
+
 # ---------------------------------------------------------------------------
-# PARAMETER MODEL
+# PARAMETER MODEL MOBILENETV2
 # ---------------------------------------------------------------------------
 IMG_SIZE = (224, 224)
+
 BATCH_SIZE = 32
-EPOCHS_HEAD = 8        # fase 1: hanya melatih head
-EPOCHS_FINE_TUNE = 8   # fase 2: fine-tuning lapisan atas MobileNetV2
-FINE_TUNE_AT = 100     # lapisan ke-N ke atas dibuka saat fine-tuning
+
+EPOCHS_HEAD = 8
+
+EPOCHS_FINE_TUNE = 8
+
+FINE_TUNE_AT = 100
+
 SEED = 42
 
-# Urutan kelas default (dipakai jika class_names.json belum ada)
-DEFAULT_CLASS_NAMES = ["buildings", "forest", "glacier", "mountain", "sea", "street"]
+
+# ---------------------------------------------------------------------------
+# NAMA KELAS GAMBAR
+# ---------------------------------------------------------------------------
+DEFAULT_CLASS_NAMES = [
+    "buildings",
+    "forest",
+    "glacier",
+    "mountain",
+    "sea",
+    "street",
+]
