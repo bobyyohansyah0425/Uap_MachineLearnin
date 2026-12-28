@@ -8,7 +8,7 @@ Dataset destinasi:
     Audiala + Kaggle Indonesia Tourism
 
 Model klasifikasi:
-    MobileNetV2 - Intel Image Classification
+    MobileNetV2 dan ResNet50 - Intel Image Classification
 
 Metode rekomendasi:
     TF-IDF + Cosine Similarity
@@ -81,6 +81,29 @@ CLASS_NAMES_PATH = (
 
 
 # ---------------------------------------------------------------------------
+# MODEL PEMBANDING (RESNET50) DAN DAFTAR MODEL
+# ---------------------------------------------------------------------------
+RESNET50_MODEL_PATH = (
+    MODEL_DIR / "resnet50_intel.keras"
+)
+
+# Kedua model memakai urutan kelas yang sama (class_names.json).
+# Urutan di bawah ini = urutan pilihan di aplikasi; yang pertama jadi default.
+MODELS = {
+    "MobileNetV2": MODEL_PATH,
+    "ResNet50": RESNET50_MODEL_PATH,
+}
+
+TRAINING_NOTEBOOKS = {
+    "MobileNetV2": "notebooks/training_mobilenetv2.ipynb",
+    "ResNet50": "notebooks/training_resnet50.ipynb",
+}
+
+# Hasil evaluasi dan catatan waktu training
+REPORTS_DIR = BASE_DIR / "reports"
+
+
+# ---------------------------------------------------------------------------
 # PEMETAAN KELAS GAMBAR KE QUERY REKOMENDASI
 # ---------------------------------------------------------------------------
 CLASS_QUERIES = {
@@ -133,6 +156,10 @@ EPOCHS_HEAD = 8
 EPOCHS_FINE_TUNE = 8
 
 FINE_TUNE_AT = 100
+
+# ResNet50: layer sebelum indeks ini dibekukan saat fine-tuning.
+# 143 = awal blok conv5 (hanya blok terakhir yang dilatih ulang).
+RESNET50_FINE_TUNE_AT = 143
 
 SEED = 42
 

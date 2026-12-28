@@ -298,6 +298,8 @@ section[data-testid="stSidebar"][aria-expanded="true"] {
 }
 [data-testid="stFileUploaderDropzone"]:has([data-testid="stFileChips"])::after { display: none; }
 .upload-note { color: var(--muted); font-size: 16px; margin-top: 12px; }
+.st-key-upload_panel [data-testid="stRadio"] { margin-bottom: 12px; }
+.st-key-upload_panel [data-testid="stRadio"] p { color: var(--ink); }
 
 /* Hasil klasifikasi */
 .result-grid { display: grid; grid-template-columns: minmax(0, 277px) minmax(0, 1fr);
@@ -430,10 +432,15 @@ section[data-testid="stSidebar"][aria-expanded="true"] {
 # ----------------------------------------------------------------------
 # Loader model dan data
 # ----------------------------------------------------------------------
-@st.cache_resource(show_spinner="Memuat model MobileNetV2...")
-def get_classifier():
+@st.cache_resource(show_spinner="Memuat model klasifikasi...")
+def get_classifier(model_name: str, mtime: float):
+    # mtime ikut jadi kunci cache: model yang dilatih ulang otomatis dimuat lagi.
     from src.classifier import SceneClassifier
-    return SceneClassifier()
+    return SceneClassifier(model_name=model_name)
+
+
+def model_available(model_name: str) -> bool:
+    return Path(config.MODELS[model_name]).is_file()
 
 
 @st.cache_resource(show_spinner="Membangun indeks TF-IDF...")
@@ -483,12 +490,12 @@ with st.sidebar:
 # ----------------------------------------------------------------------
 # Pemeriksaan sumber daya
 # ----------------------------------------------------------------------
-model_ok = Path(config.MODEL_PATH).exists()
+model_ok = any(model_available(name) for name in config.MODELS)
 csv_ok = Path(config.TOURISM_CSV_PATH).exists()
 if not model_ok:
     st.error(
-        f"Model belum ditemukan di `{config.MODEL_PATH}`. "
-        "Jalankan notebook training MobileNetV2 terlebih dahulu."
+        f"Belum ada model di `{config.MODEL_DIR}`. "
+        "Jalankan notebook training terlebih dahulu."
     )
 if not csv_ok:
     st.error(f"Dataset belum ditemukan di `{config.TOURISM_CSV_PATH}`.")
@@ -496,7 +503,6 @@ if not (model_ok and csv_ok):
     st.stop()
 
 try:
-    classifier = get_classifier()
     recommender = get_recommender(
         str(config.TOURISM_CSV_PATH),
         Path(config.TOURISM_CSV_PATH).stat().st_mtime,
@@ -530,6 +536,7 @@ html('<div id="beranda"></div>'
 uploaded_image = None
 uploaded_files = []
 predictions = []
+classifier = None
 
 with st.container(key="top_row"):
     upload_col, result_col = st.columns([460, 734])
@@ -540,6 +547,15 @@ with st.container(key="top_row"):
                 f'<div class="panel-title">{icon("cloud", "#17201B", 36)}Upload Gambar</div>'
                 '<div class="panel-subtitle">Pilih gambar destinasi wisata dari perangkat Anda</div>'
             )
+            model_choice = st.radio(
+                "Model klasifikasi",
+                list(config.MODELS),
+                format_func=lambda name: (
+                    name if model_available(name) else f"{name} (belum dilatih)"
+                ),
+                horizontal=True,
+                key="model_choice",
+            )
             uploaded_files = st.file_uploader(
                 "Unggah gambar",
                 type=["jpg", "jpeg", "png", "zip"],
@@ -547,7 +563,7 @@ with st.container(key="top_row"):
                 accept_multiple_files=True,
                 label_visibility="collapsed",
 )
-            html('<div class="upload-note">Format: JPG, JPEG, PNG &nbsp;|&nbsp; '
+            html('<div class="upload-note">Format: JPG, JPEG, ZIP, PNG &nbsp;|&nbsp; '
                  f'Maksimal: {MAX_UPLOAD_MB}MB</div>')
     if uploaded_files:
         image_count = sum(
@@ -571,8 +587,24 @@ with result_col:
             f'Hasil Klasifikasi</div>'
         )
 
-        
-        if uploaded_files:
+        # Model dimuat setelah dipilih; tidak ada pengalihan diam-diam ke model lain.
+        if model_available(model_choice):
+            try:
+                classifier = get_classifier(
+                    model_choice,
+                    Path(config.MODELS[model_choice]).stat().st_mtime,
+                )
+                html(f'<div class="panel-subtitle">Model: {model_choice}</div>')
+            except Exception as exc:
+                st.error(f"Gagal memuat model {model_choice}: {exc}")
+        else:
+            st.warning(
+                f"Model {model_choice} belum tersedia. Jalankan "
+                f"`{config.TRAINING_NOTEBOOKS[model_choice]}` terlebih dahulu, "
+                "atau pilih model lain."
+            )
+
+        if uploaded_files and classifier is not None:
             image_inputs = []
 
             for uploaded_file in uploaded_files:
@@ -805,6 +837,7 @@ if all_recs:
         with st.expander(
             f"Informasi pencarian - {item['filename']}"
         ):
+            st.write(f"Model klasifikasi: {model_choice}")
             st.write("Query TF-IDF:")
             st.code(
                 recommender.query_for_class(item["label"])
@@ -849,7 +882,7 @@ st.write(
     "Tourism Recommender merupakan aplikasi berbasis Machine Learning "
     "yang dikembangkan untuk membantu pengguna menemukan referensi "
     "destinasi wisata berdasarkan gambar yang diunggah. Aplikasi ini "
-    "menggunakan MobileNetV2 untuk mengenali kategori pemandangan, "
+    "menyediakan dua model, MobileNetV2 dan ResNet50, untuk mengenali kategori pemandangan, "
     "seperti bangunan, hutan, gunung, laut, dan jalanan. Hasil klasifikasi "
     "tersebut kemudian digunakan untuk mencari destinasi wisata yang "
     "relevan melalui metode TF-IDF dan Cosine Similarity."

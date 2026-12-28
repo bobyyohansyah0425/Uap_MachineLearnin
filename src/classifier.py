@@ -1,11 +1,14 @@
 """
 classifier.py
 =============
-Pembungkus model MobileNetV2 untuk inferensi pada gambar yang diunggah.
+Pembungkus model klasifikasi (MobileNetV2 / ResNet50) untuk inferensi.
 
-Penting: model dilatih dengan preprocess_input MobileNetV2 DI DALAM model
-(lihat notebook), sehingga saat inferensi gambar cukup di-resize ke 224x224
-dengan nilai piksel mentah 0-255. Jangan menormalisasi ulang.
+Penting: kedua model menyimpan preprocess_input masing-masing DI DALAM model
+(lihat notebook training):
+    MobileNetV2 -> skala ke [-1, 1]
+    ResNet50    -> RGB ke BGR, lalu dikurangi rata-rata ImageNet
+Karena itu saat inferensi gambar cukup di-resize ke 224x224 dengan nilai
+piksel mentah 0-255. Jangan menormalisasi ulang.
 """
 
 from __future__ import annotations
@@ -27,15 +30,23 @@ def load_class_names() -> list[str]:
 
 
 class SceneClassifier:
-    def __init__(self, model_path: str | Path | None = None):
+    def __init__(
+        self,
+        model_path: str | Path | None = None,
+        model_name: str = "MobileNetV2",
+    ):
         import tensorflow as tf  # impor lambat; ditunda sampai dibutuhkan
 
-        model_path = Path(model_path) if model_path else Path(config.MODEL_PATH)
+        model_path = (
+            Path(model_path) if model_path else Path(config.MODELS[model_name])
+        )
         if not model_path.exists():
             raise FileNotFoundError(
                 f"Model belum ditemukan: {model_path}\n"
-                "Jalankan notebook notebooks/training_mobilenetv2.ipynb terlebih dahulu."
+                f"Jalankan notebook {config.TRAINING_NOTEBOOKS[model_name]} "
+                "terlebih dahulu."
             )
+        self.model_name = model_name
         self.model = tf.keras.models.load_model(model_path)
         self.class_names = load_class_names()
 

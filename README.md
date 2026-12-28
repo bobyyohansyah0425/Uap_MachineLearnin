@@ -1,43 +1,44 @@
 # Klasifikasi Pemandangan & Rekomendasi Destinasi Wisata
 
-**Implementasi MobileNetV2 dan Content-Based Filtering untuk Klasifikasi Pemandangan dan Rekomendasi Destinasi Wisata**
+**Implementasi MobileNetV2, ResNet50, dan Content-Based Filtering untuk Klasifikasi Pemandangan dan Rekomendasi Destinasi Wisata**
 
 Aplikasi web (Streamlit) yang:
-1. menerima unggahan gambar pemandangan,
-2. mengklasifikasikannya ke 6 kelas (`buildings, forest, glacier, mountain, sea, street`) dengan MobileNetV2 transfer learning,
+1. menerima unggahan gambar pemandangan (satu atau banyak gambar, termasuk ZIP),
+2. mengklasifikasikannya ke 6 kelas (`buildings, forest, glacier, mountain, sea, street`) dengan model transfer learning pilihan pengguna: **MobileNetV2** atau **ResNet50**,
 3. menampilkan prediksi + confidence score,
 4. merekomendasikan destinasi wisata dari dataset Audiala Places memakai TF-IDF + Cosine Similarity.
 
 ## Struktur Folder
 
 ```
-tourism-recommender/
-├── config.py                      <- EDIT DI SINI: path dataset & nama kolom
+├── config.py                      <- path dataset, path model, parameter
 ├── requirements.txt
-├── README.md
-├── app/
-│   └── streamlit_app.py           <- aplikasi web
+├── app/streamlit_app.py           <- aplikasi web
 ├── src/
-│   ├── preprocessing.py           <- baca, inspeksi, bersihkan CSV Audiala
-│   ├── recommender.py             <- TF-IDF + cosine similarity
-│   └── classifier.py              <- inferensi MobileNetV2
+│   ├── classifier.py              <- inferensi MobileNetV2 / ResNet50
+│   ├── evaluate.py                <- perbandingan kedua model
+│   ├── preprocessing.py           <- baca dan bersihkan CSV destinasi
+│   ├── preprocessing_kaggle.py    <- bersihkan CSV Kaggle
+│   ├── combine_datasets.py        <- gabungkan Audiala + Kaggle
+│   └── recommender.py             <- TF-IDF + cosine similarity
 ├── notebooks/
-│   └── training_mobilenetv2.ipynb <- training model
-├── models/                        <- hasil training (dibuat oleh notebook)
-└── data/
-    ├── intel/train/<6 kelas>/     <- gambar training
-    ├── intel/test/<6 kelas>/      <- gambar test
-    └── audiala/audiala_places.csv <- CSV destinasi
+│   ├── training_mobilenetv2.ipynb
+│   └── training_resnet50.ipynb
+├── models/                        <- model hasil training
+├── reports/                       <- hasil evaluasi (dibuat otomatis)
+└── data/                          <- tidak ikut di Git
+    ├── intel/train/seg_train/<6 kelas>/
+    ├── intel/test/seg_test/seg_test/<6 kelas>/
+    ├── audiala/audiala_places.csv
+    ├── kaggle_tourism/tourism_with_id.csv
+    └── combined_tourism.csv       <- dipakai aplikasi
 ```
 
 ## Instalasi di Windows
 
-Gunakan **Python 3.10–3.12** (64-bit). TensorFlow belum mendukung semua versi Python terbaru; cek dengan `python --version`.
-
-Buka **Command Prompt** atau **PowerShell** di folder proyek:
+Gunakan **Python 3.11–3.13** (64-bit).
 
 ```bat
-cd tourism-recommender
 python -m venv venv
 venv\Scripts\activate
 python -m pip install --upgrade pip
@@ -47,61 +48,86 @@ pip install -r requirements.txt
 Jika PowerShell menolak mengaktifkan venv, jalankan sekali:
 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 
-> TensorFlow versi 2.11+ di Windows native hanya berjalan di CPU. Training lebih cepat dengan Google Colab (GPU) atau WSL2. Setelah training di Colab, salin `mobilenetv2_intel.keras` dan `class_names.json` ke folder `models/`.
+> TensorFlow 2.11+ di Windows native hanya berjalan di CPU. Untuk ResNet50 disarankan memakai GPU (Google Colab atau WSL2).
 
 ## Langkah 1 — Siapkan dataset
 
-**Intel Image Classification** (Kaggle). Susun menjadi:
+**Intel Image Classification** (Kaggle: `puneet6060/intel-image-classification`), susun sesuai struktur di atas. Folder `seg_pred` tidak dipakai. Lokasi bisa diubah lewat `INTEL_TRAIN_DIR` dan `INTEL_TEST_DIR` di `config.py`.
 
-```
-data/intel/train/buildings, forest, glacier, mountain, sea, street
-data/intel/test/buildings,  forest, glacier, mountain, sea, street
-```
-
-Dataset asli Kaggle bertingkat (`seg_train/seg_train/<kelas>`). Anda bisa menyalin isinya ke struktur di atas, atau langsung mengarahkan `INTEL_TRAIN_DIR` dan `INTEL_TEST_DIR` di `config.py` ke folder yang berisi 6 subfolder kelas. Folder `seg_pred` tidak dipakai.
-
-**Audiala Places.** Letakkan CSV di `data/audiala/audiala_places.csv` (atau ubah `AUDIALA_CSV_PATH`).
-
-## Langkah 2 — Periksa CSV Audiala dan sesuaikan kolom
+**Data destinasi.** Jika `data/combined_tourism.csv` belum ada:
 
 ```bat
+python -m src.preprocessing_kaggle
+python -m src.combine_datasets
 python -m src.preprocessing
 ```
 
-Perintah ini mencetak jumlah baris, daftar kolom, tipe data, jumlah nilai kosong, dan contoh isi. Lalu buka `config.py` dan isi bagian **KOLOM AUDIALA**:
+## Langkah 2 — Training model
 
-| Variabel di config.py | Fungsi |
-|---|---|
-| `COL_NAME` | nama tempat wisata (wajib) |
-| `COL_DESCRIPTION` | deskripsi (wajib) |
-| `COL_COUNTRY` | negara |
-| `COL_CATEGORY` | kategori (boleh `None`) |
-| `TEXT_COLUMNS_FOR_TFIDF` | kolom yang digabung untuk TF-IDF |
-
-Nilai bawaan (`name`, `country`, dst.) hanyalah placeholder. Jalankan ulang `python -m src.preprocessing`; bagian "Pemeriksaan kolom" harus menampilkan semua `OK`. Jika CSV memakai `;` atau encoding lain, ubah `CSV_SEPARATOR` dan `CSV_ENCODING`.
-
-Jika deskripsi Audiala bukan bahasa Inggris, ubah kata kunci di `CLASS_QUERIES`.
-
-## Langkah 3 — Training model
+Model MobileNetV2 (`models/mobilenetv2_intel.keras`) sudah tersedia. **ResNet50 harus dilatih sendiri:**
 
 ```bat
-jupyter notebook notebooks\training_mobilenetv2.ipynb
+jupyter notebook notebooks\training_resnet50.ipynb
 ```
 
-Pilih **Kernel → Restart & Run All**. Notebook akan memeriksa struktur dataset, melatih head, lalu fine-tuning, mengevaluasi (classification report + confusion matrix), dan menyimpan:
+Pilih **Kernel → Restart & Run All**. Hasilnya `models/resnet50_intel.keras`, yang baru dibuat setelah training selesai. Ukurannya sekitar 95 MB: masih di bawah batas 100 MiB GitHub, tetapi GitHub akan memberi peringatan (pertimbangkan Git LFS).
 
-- `models/mobilenetv2_intel.keras`
-- `models/class_names.json`
+### Training di Google Colab (GPU)
+
+Push perubahan ke GitHub, buka `training_resnet50.ipynb` di Colab, pilih runtime GPU, lalu jalankan sel berikut **sebelum** sel notebook:
+
+```python
+!pip install -q tensorflow[and-cuda]==2.22.0 keras==3.16.0
+```
+
+Restart runtime (**Runtime → Restart session**), kemudian:
+
+```python
+!git clone https://github.com/bobyyohansyah0425/Uap_MachineLearnin.git
+%cd Uap_MachineLearnin
+# Unggah dulu intel.zip (unduhan dari Kaggle) ke /content
+!unzip -q /content/intel.zip -d /content/raw
+!mkdir -p data/intel/train data/intel/test
+!mv /content/raw/seg_train/seg_train data/intel/train/seg_train
+!mv /content/raw/seg_test data/intel/test/seg_test
+```
+
+Setelah selesai, unduh `models/resnet50_intel.keras` dan folder `reports/`, lalu salin ke proyek di komputer Anda. Pastikan `tf.config.list_physical_devices("GPU")` tidak kosong sebelum training.
+
+## Preprocessing tiap model
+
+Keduanya menerima gambar RGB 224×224 bernilai 0–255. `preprocess_input` tertanam di dalam file model, jadi jangan dinormalisasi lagi.
+
+| Model | preprocess_input | Fine-tuning mulai layer |
+|---|---|---|
+| MobileNetV2 | skala ke [-1, 1] | 100 |
+| ResNet50 | RGB→BGR, dikurangi rata-rata ImageNet | 143 (blok `conv5`) |
+
+Hal lain sama: seed 42, train/validation 85/15 dari `seg_train`, test dari `seg_test`, augmentasi, head, callbacks, batch 32, dan maksimal 8 + 8 epoch.
+
+## Langkah 3 — Evaluasi dan perbandingan
+
+```bat
+python -m src.evaluate
+```
+
+(Juga dijalankan otomatis di akhir notebook ResNet50.) Hasil di folder `reports/`:
+
+- `comparison.csv` — accuracy, precision, recall, F1 (macro dan weighted), waktu inferensi, waktu training, ukuran model
+- `evaluation.json` — metrik per kelas dan confusion matrix
+- `confusion_matrix.png`
+
+**Tentang waktu training:** angka MobileNetV2 diambil dari log training asli (CPU Windows, 16 epoch, 3.649 detik ≈ 61 menit). Jika ResNet50 dilatih di perangkat lain, kedua angka tidak bisa dibandingkan langsung. Untuk perbandingan adil, set `RETIME_MOBILENETV2 = True` di notebook ResNet50; MobileNetV2 dilatih ulang hanya untuk diukur waktunya, model aplikasi tidak berubah.
+
+Waktu inferensi diukur di perangkat yang menjalankan evaluasi, satu gambar per panggilan.
 
 ## Langkah 4 — Jalankan aplikasi
-
-Dari folder root proyek (venv aktif):
 
 ```bat
 streamlit run app\streamlit_app.py
 ```
 
-Browser terbuka di `http://localhost:8501`. Unggah gambar, lihat prediksi dan rekomendasi.
+Buka `http://localhost:8501`, pilih **Model klasifikasi**, lalu unggah gambar atau ZIP. Jika `resnet50_intel.keras` belum ada, pilihan tersebut diberi tanda "(belum dilatih)".
 
 ## Cara kerja rekomendasi
 
@@ -114,9 +140,9 @@ Browser terbuka di `http://localhost:8501`. Unggah gambar, lihat prediksi dan re
 
 | Masalah | Solusi |
 |---|---|
-| `Model belum ditemukan` | Jalankan notebook training dulu |
-| `KeyError: Kolom wajib ... tidak ditemukan` | Samakan nama kolom di `config.py` dengan header CSV |
-| `UnicodeDecodeError` saat baca CSV | Ubah `CSV_ENCODING` (mis. `latin-1`) |
-| Rekomendasi kosong | Deskripsi bukan bahasa Inggris atau terlalu pendek; sesuaikan `CLASS_QUERIES` |
+| `ResNet50 (belum dilatih)` | Jalankan notebook training ResNet50, lalu muat ulang halaman |
+| Gagal memuat model hasil Colab | Samakan versi `tensorflow` dan `keras` dengan `requirements.txt` |
+| Gagal mengunduh bobot ImageNet | Training butuh koneksi internet |
+| `Dataset belum ditemukan` | Buat `data/combined_tourism.csv` (Langkah 1) |
 | `ModuleNotFoundError: config` | Jalankan perintah dari folder root proyek |
-| Error instalasi TensorFlow | Pastikan Python 3.10–3.12 64-bit |
+| Error instalasi TensorFlow | Pastikan Python 3.11–3.13 64-bit |

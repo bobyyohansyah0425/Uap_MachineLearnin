@@ -1,0 +1,8 @@
+{
+  "ResNet50": {
+    "seconds": 10310.421180799996,
+    "epochs": 16,
+    "device": "CPU Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+    "source": "diukur saat training (termasuk validasi)"
+  }
+}
